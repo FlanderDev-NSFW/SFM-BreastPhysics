@@ -35,7 +35,6 @@ namespace BreastPhysics
             public bool Written;
             public readonly BreastSim Sim = new BreastSim();
             public Deform.Result Shape;
-            public Vector3 OffsetSmooth;
             public float Blend;                           // 1 = physics, 0 = as animated (hands on them)
             public readonly List<Tether> Tethers = new List<Tether>();
         }
@@ -199,7 +198,7 @@ namespace BreastPhysics
                 Vector3 ahead = p.Moving ? Vector3.ClampMagnitude(p.Point - p.PointBefore, 0.06f) : Vector3.zero;
                 s.Tethers.Add(new Tether
                 {
-                    Point = N(_chest.position + chest * (p.Point + ahead)), Length = p.Length, Offset = N(chest * p.Offset),
+                    Point = N(_chest.position + chest * (p.Point + ahead)), Length = p.Length, Most = p.Most, Offset = N(chest * p.Offset),
                 });
             }
         }
@@ -227,7 +226,7 @@ namespace BreastPhysics
 
         // --- for other mods --------------------------------------------------------------------------------------------------------
 
-        internal static void Hold(string owner, int side, Vector3 point, float length, Vector3 fixedAt)
+        internal static void Hold(string owner, int side, Vector3 point, float length, Vector3 fixedAt, float most)
         {
             if (!Working || side < 0 || side > 1 || owner == null || _chest == null || _sides[side].Nipple == null) return;
             if (float.IsNaN(point.x + point.y + point.z + length + fixedAt.x + fixedAt.y + fixedAt.z)) return;
@@ -242,10 +241,12 @@ namespace BreastPhysics
             // What is fixed there swings (a ring): followed gently.
             p.Offset = renewed ? Vector3.Lerp(p.Offset, offset, 1f - Mathf.Exp(-Time.deltaTime / 0.08f)) : offset;
             p.Length = Mathf.Max(0f, length);
+            p.Most = Mathf.Max(0f, most);
             p.Frame = Time.frameCount;
         }
 
         internal static float DisplacementOf(int side) => side is 0 or 1 && Working ? _sides[side].Sim.Displacement.Length() : 0f;
+        internal static Vector3 OffsetOf(int side) => side is 0 or 1 && Working ? U(_sides[side].Sim.Displacement) * Mathf.SmoothStep(0f, 1f, _sides[side].Blend) : Vector3.zero;
         internal static float StretchOf(int side) => side is 0 or 1 && Working ? _sides[side].Shape.Along : 1f;
 
         // --- diagnostics -----------------------------------------------------------------------------------------------------------

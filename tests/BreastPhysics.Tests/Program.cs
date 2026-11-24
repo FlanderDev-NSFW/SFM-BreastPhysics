@@ -108,6 +108,8 @@ namespace BreastPhysics.Tests
             var far = Run(new BreastSim(), 300, _ => Vector3.Zero, i => Tie(new Vector3(1.2f, 1.2f, 0), 0.31f));
             float l2 = (Rest + far.Displacement - Root).Length();
             Check(far.Missing > 0.2f && l2 <= 0.17f * tuning.Longest + 1e-4f && far.Displacement.Length() < 0.35f, "too far: gives " + S(far.Displacement.Length() * 100) + " cm, " + S(far.Missing * 100) + " missing");
+            var within = Run(new BreastSim(), 300, _ => Vector3.Zero, i => new List<Tether> { new Tether { Point = new Vector3(1.2f, 1.2f, 0), Length = 0.31f, Most = 0.05f } });
+            Check(within.Displacement.Length() < 0.052f && within.Displacement.Length() > 0.035f, "within: drawn no further than allowed (" + S(within.Displacement.Length() * 100) + " of 5 cm)");
             // A shaking arm does not shake more than it does.
             float shake = 0f;
             was = Vector3.Zero;

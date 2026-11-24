@@ -32,6 +32,10 @@ namespace BreastPhysics.Logic
         public Vector3 Point;       // world
         public float Length;
         public Vector3 Offset;      // from the nipple to where the tether is fixed, world
+        public float Most;          // it draws the nipple no further than this from rest (m); 0 = as far as the breast gives
+
+        /// <summary>The length that counts, with the point at <paramref name="to"/> from the resting nipple.</summary>
+        public float Limit(Vector3 to) => Most > 0f ? Math.Max(Length, to.Length() - Most) : Length;
     }
 
     /// <summary>
@@ -109,7 +113,7 @@ namespace BreastPhysics.Logic
                     {
                         Vector3 to = tethers[i].Point - tethers[i].Offset - rest;
                         if (moved) to = Vector3.Lerp(_pointsBefore[i], to, (float)s / steps);
-                        Hold(to, tethers[i].Length, t.GiveSpeed * h / 3f);
+                        Hold(to, tethers[i].Limit(to), t.GiveSpeed * h / 3f);
                     }
                     Limit(out_, length, t);
                 }

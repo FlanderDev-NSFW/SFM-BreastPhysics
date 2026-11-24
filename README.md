@@ -35,7 +35,8 @@ Nothing to do: it is on. `General.Enabled = false` gives the game's own physics 
 
 ## For other mods
 `BreastPhysics.BreastApi` (by reference or reflection): `Hold(owner, side, point, length, fixedAt)` every frame from `Camera.onPreCull` holds a
-nipple within a length of a point; also `Release`, `Displacement`, `Stretch`, `Active`. See `docs/BreastPhysics.md`.
+nipple within a length of a point, `HoldWithin(..., most)` draws it no further than that; also `Release`, `Offset`, `Displacement`, `Stretch`,
+`Active` (`IsActive()`). See `docs/BreastPhysics.md`.
 
 Single-player / offline only. Code: MIT licence (`LICENSE.txt`).
 

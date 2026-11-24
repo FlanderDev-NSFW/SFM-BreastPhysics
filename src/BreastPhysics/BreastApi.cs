@@ -15,7 +15,7 @@ namespace BreastPhysics
         internal sealed class Pull
         {
             public Vector3 Point, Offset, PointBefore;   // in the chest's frame (world metres, turned)
-            public float Length;
+            public float Length, Most;
             public int Frame;
             public bool Moving;
         }
@@ -31,13 +31,22 @@ namespace BreastPhysics
         /// <param name="point">What it is tied to, or the first place the tie bends round something (world).</param>
         /// <param name="length">How much tie there is from <paramref name="fixedAt"/> to that point.</param>
         /// <param name="fixedAt">Where the tie is fixed on the breast, as drawn in this frame (world): at the nipple, a ring's end ...</param>
-        public static void Hold(string owner, int side, Vector3 point, float length, Vector3 fixedAt) => BreastController.Hold(owner, side, point, length, fixedAt);
+        public static void Hold(string owner, int side, Vector3 point, float length, Vector3 fixedAt) => BreastController.Hold(owner, side, point, length, fixedAt, 0f);
+
+        /// <summary>As <see cref="Hold"/>, but drawing the nipple no further than <paramref name="most"/> (m) from where it rests.</summary>
+        public static void HoldWithin(string owner, int side, Vector3 point, float length, Vector3 fixedAt, float most) => BreastController.Hold(owner, side, point, length, fixedAt, most);
 
         /// <summary>No longer (a pull that is not renewed ends by itself).</summary>
         public static void Release(string owner, int side)
         {
             if (side is 0 or 1) Pulls[side].Remove(owner);
         }
+
+        /// <summary><see cref="Active"/> as a method (for delegates).</summary>
+        public static bool IsActive() => BreastController.Working;
+
+        /// <summary>How a nipple is drawn from its resting place now (world, m).</summary>
+        public static Vector3 Offset(int side) => BreastController.OffsetOf(side);
 
         /// <summary>How far a nipple is from its resting place now (m).</summary>
         public static float Displacement(int side) => BreastController.DisplacementOf(side);
