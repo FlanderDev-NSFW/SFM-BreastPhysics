@@ -1,6 +1,8 @@
-# BreastPhysics 0.1.0
+# BreastPhysics 1.0.0
 
-TODO: what the mod does, in a sentence or two for players of **Secret Flasher Manaka**.
+Her breasts move more like the real thing in **Secret Flasher Manaka**: they have weight, swing on and settle by their size, hang when
+she bends or crawls, bend and stretch softly from their roots (a breast drawn out gets thinner), and are held by clothes. It replaces
+the game's own breast physics. Mods that tie something to the nipples can pull them properly through it.
 
 ## Requirements
 - Secret Flasher Manaka (tested with v1.1.3)
@@ -10,13 +12,30 @@ TODO: what the mod does, in a sentence or two for players of **Secret Flasher Ma
 Extract the zip into the game folder (the folder with `SecretFlasherManaka.exe`). You get `BepInEx/plugins/BreastPhysics/`.
 
 ## How to use
-TODO: keys and where it is in the game.
+Nothing to do: it is on. `General.Enabled = false` gives the game's own physics back (applies live).
 
 ## Settings
-`BepInEx/config/FlanderDev.SFM.BreastPhysics.cfg` (created on the first start).
+`BepInEx/config/FlanderDev.SFM.BreastPhysics.cfg` (created on the first start); all apply live:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| Feel.Frequency | 2.3 | how fast large breasts swing (smaller ones faster); lower = heavier, softer |
+| Feel.Damping | 0.2 | how quickly a swing dies down |
+| Feel.Bounce | 0.8 | how much her movements make them bounce |
+| Feel.Gravity | 0.8 | how far they hang when she is not upright |
+| Feel.ClothesSupport | 1 | how much clothes hold them |
+| Shape.Slide / KeepVolume | 0.22 / 0.7 | how much the whole breast slides on her chest / thins when drawn out |
+| Shape.Longest / MaxAngle / Apart | 1.45 / 75 / 0.85 | how far one can be drawn out (x length), turned (degrees), and how near the nipples come |
 
 ## Good to know
-- TODO: known limits.
+- Small breasts hardly move, as in the game.
+- During actions with her hands on them they follow the animation, as in the game.
+- They do not collide with arms, furniture or the floor.
+- Only how it looks; nothing is saved.
+
+## For other mods
+`BreastPhysics.BreastApi` (by reference or reflection): `Hold(owner, side, point, length, fixedAt)` every frame from `Camera.onPreCull` holds a
+nipple within a length of a point; also `Release`, `Displacement`, `Stretch`, `Active`. See `docs/BreastPhysics.md`.
 
 Single-player / offline only. Code: MIT licence (`LICENSE.txt`).
 
