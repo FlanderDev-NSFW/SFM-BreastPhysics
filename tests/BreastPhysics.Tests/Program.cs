@@ -110,6 +110,15 @@ namespace BreastPhysics.Tests
             Check(far.Missing > 0.2f && l2 <= 0.17f * tuning.Longest + 1e-4f && far.Displacement.Length() < 0.35f, "too far: gives " + S(far.Displacement.Length() * 100) + " cm, " + S(far.Missing * 100) + " missing");
             var within = Run(new BreastSim(), 300, _ => Vector3.Zero, i => new List<Tether> { new Tether { Point = new Vector3(1.2f, 1.2f, 0), Length = 0.31f, Most = 0.05f } });
             Check(within.Displacement.Length() < 0.052f && within.Displacement.Length() > 0.035f, "within: drawn no further than allowed (" + S(within.Displacement.Length() * 100) + " of 5 cm)");
+            // Give is what the simulation itself lets a tether do: lifted straight up, to the side, straight out, and back.
+            foreach (var way in new[] { new Vector3(0, 1, 0), new Vector3(1, 0.2f, 0), new Vector3(0, 0, 1), new Vector3(0, 0, -1), new Vector3(0.3f, -0.8f, 0.5f) })
+            {
+                var sim = new BreastSim();
+                Vector3 to = Vector3.Normalize(way) * 0.9f;
+                var pulled = Run(sim, 300, _ => Vector3.Zero, i => new List<Tether> { new Tether { Point = Rest + to, Length = 0f } });
+                float moved = to.Length() - Vector3.Distance(pulled.Displacement, to), said = BreastSim.Give(Rest - Root, to, new BreastTuning());
+                Check(said <= moved + 0.002f && said > moved - 0.015f, "give towards " + way + ": " + S(said * 100) + " cm, drawn " + S(moved * 100));
+            }
             // A shaking arm does not shake more than it does.
             float shake = 0f;
             was = Vector3.Zero;

@@ -48,6 +48,10 @@ namespace BreastPhysics
         /// <summary>How a nipple is drawn from its resting place now (world, m).</summary>
         public static Vector3 Offset(int side) => BreastController.OffsetOf(side);
 
+        /// <summary>How much nearer to a point the breast can bring its nipple than at rest (m; its turn and length, not its clothes).</summary>
+        /// <param name="to">The point from the resting place of the nipple, or of what is fixed there (world, m).</param>
+        public static float Give(int side, Vector3 to) => BreastController.GiveOf(side, to);
+
         /// <summary>How far a nipple is from its resting place now (m).</summary>
         public static float Displacement(int side) => BreastController.DisplacementOf(side);
 

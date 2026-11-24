@@ -165,6 +165,29 @@ namespace BreastPhysics.Logic
             _x = d * kept - out_ * length;
         }
 
+        /// <summary>How much nearer to a point a breast can bring its nipple than it is at rest (m): what <see cref="Limit"/> allows,
+        /// less what its own spring keeps back when it is drawn right to it (a tether pulls along itself only: turned far, the breast slides
+        /// back along its arc; 21.7 of 23.9 cm).</summary>
+        /// <param name="nipple">The resting nipple from the root.</param>
+        /// <param name="to">The point from the resting nipple.</param>
+        public static float Give(Vector3 nipple, Vector3 to, BreastTuning t)
+        {
+            float length = nipple.Length(), far = to.Length();
+            if (length < 1e-4f || far < 1e-6f) return 0f;
+            Vector3 out_ = nipple / length, r = nipple + to;
+            float l = r.Length();
+            Vector3 d = l < 1e-5f ? out_ : r / l;
+            float cos = Vector3.Dot(d, out_), most = (float)Math.Cos(t.MaxAngle * Math.PI / 180);
+            if (cos < most)
+            {
+                Vector3 side = d - out_ * cos;
+                d = side.LengthSquared() > 1e-10f ? out_ * most + Vector3.Normalize(side) * (float)Math.Sqrt(1 - most * most) : out_;
+            }
+            // The nearest place along that way (turned all the way: the point lies beside it).
+            float along = Math.Clamp(Vector3.Dot(r, d), t.Shortest * length, t.Longest * length);
+            return Math.Max(0f, far - Vector3.Distance(r, d * along)) * (1f - 0.1f * Math.Clamp((float)Math.Acos(Math.Clamp(cos, -1f, 1f)) / (t.MaxAngle * (float)Math.PI / 180f), 0f, 1f));
+        }
+
         /// <summary>The two breasts do not go through each other: their nipples no nearer, across her, than a share of their resting
         /// distance; pushed apart equally.</summary>
         public static void Apart(BreastSim left, BreastSim right, Vector3 toRight, float share)

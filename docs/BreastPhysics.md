@@ -23,6 +23,8 @@ swung the whole breast across her chest.
   solved in the simulation, so nothing feeds back. It gives at 1.6 m/s at most; tissue drawn far is damped more, so it also lets go slowly.
 - `HoldWithin(..., most)`: the same, but the nipple is drawn no further than `most` from where it rests (solved in the simulation, from the resting nipple:
   measured from a swinging ring end it trembles). `Offset(side)` is how far it is drawn now; a mod that wants to know where the nipple would be at rest takes it off.
+  `Give(side, to)`: how much nearer to a point (from the resting nipple) the breast can come: its turn and length limits, less 10 % at the largest turn (the tether pulls along itself only, the breast slides back along its arc).
+  Hold back a player or clamp a point by it, not by a fixed number, or the chain stretches or the breasts cannot be lifted.
 - A mod whose chain bends round something gives the first bend as the point and the chain up to there as the length (PaimonPiercings `HeldBy`).
 - The bone's base is what the game has: when the transform is not as written last, the game wrote it.
 
@@ -36,7 +38,7 @@ swung the whole breast across her chest.
 | standing | 0.05 mm a frame | 0.17 mm | |
 - Crawling: hang 3.5 cm further. Closed coat: support 1.00, walking range 3.4 cm (bare 13). Nipple play: blend 0, as animated. Small save: range 0.9 cm walking.
 - `Enabled` off: bone at rest, scale 1, the game's DynamicBone on again; on: takes over. After a map change still working.
-- 24 tests (rest, settling, frame rates, gravity, tethers, limits, teleport, clothes, shape exact).
+- 29 tests (rest, settling, frame rates, gravity, tethers, limits, what they give, teleport, clothes, shape exact).
 
 ## Known limits
 - No collisions with arms, floor or objects. Feel (how soft) is a matter of taste: L4 is the user's.

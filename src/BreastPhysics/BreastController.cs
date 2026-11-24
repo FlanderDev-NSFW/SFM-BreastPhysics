@@ -36,13 +36,14 @@ namespace BreastPhysics
             public readonly BreastSim Sim = new BreastSim();
             public Deform.Result Shape;
             public float Blend;                           // 1 = physics, 0 = as animated (hands on them)
+            public Vector3 Resting;                       // the resting nipple from the root (world, this frame)
             public readonly List<Tether> Tethers = new List<Tether>();
         }
 
         private static readonly Side[] _sides = { new Side { Name = "L" }, new Side { Name = "R" } };
         private static Transform _chest;
         private static Animator _anim;
-        private readonly BreastTuning _tuning = new BreastTuning();
+        private static readonly BreastTuning _tuning = new BreastTuning();
         private float _nextSearch, _support;
         private Camera.CameraCallback _preCull;
         private int _frame = -1;
@@ -144,6 +145,7 @@ namespace BreastPhysics
                 Transform parent = s.Bone.parent;
                 root[i] = parent.TransformPoint(s.BasePosition);
                 rest[i] = root[i] + parent.rotation * s.BaseRotation * Vector3.Scale(Vector3.Scale(parent.lossyScale, s.BaseScale), s.Nipple.localPosition);
+                s.Resting = rest[i] - root[i];
                 Tethers(i, chest);
                 s.Sim.Update(dt, N(root[i]), N(rest[i]), N(gravity), _tuning, s.Tethers);
             }
@@ -247,6 +249,8 @@ namespace BreastPhysics
 
         internal static float DisplacementOf(int side) => side is 0 or 1 && Working ? _sides[side].Sim.Displacement.Length() : 0f;
         internal static Vector3 OffsetOf(int side) => side is 0 or 1 && Working ? U(_sides[side].Sim.Displacement) * Mathf.SmoothStep(0f, 1f, _sides[side].Blend) : Vector3.zero;
+        internal static float GiveOf(int side, Vector3 to) => !Working || side < 0 || side > 1 || _sides[side].Bone == null ? 0f
+            : BreastSim.Give(N(_sides[side].Resting), N(to), _tuning) * Mathf.SmoothStep(0f, 1f, _sides[side].Blend);
         internal static float StretchOf(int side) => side is 0 or 1 && Working ? _sides[side].Shape.Along : 1f;
 
         // --- diagnostics -----------------------------------------------------------------------------------------------------------
