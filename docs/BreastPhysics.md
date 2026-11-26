@@ -2,7 +2,8 @@
 
 Goal (user, 2026-11-24): "Currently the breasts are very jumpy. For example; when doing the Armpit Squat (currently on 5), they never are at rest.
 I'd like the breast to behave more realistic (ideally make this a separate mod)."
-Status 1.0.0: L3 (2026-11-24). Not released, not on GitHub.
+Status 1.0.0: L3 (2026-11-24). First release 2026-11-26 (github.com/FlanderDev-NSFW/SFM-BreastPhysics): 1.0.0 includes the API
+added after the L3 run (`HoldWithin`, `Offset`, `IsActive`, `Give`, used by NippleTether 2.1.0 and PaimonPiercings); nothing was published before.
 
 ## Why they jumped
 PaimonPiercings turned `BreastRotateL/R` by how much its chain was too short. The game's DynamicBone (on `Breast_L/R` below) swung against that,
