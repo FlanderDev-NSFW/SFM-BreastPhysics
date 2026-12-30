@@ -38,11 +38,16 @@ namespace BreastPhysics
             public float Blend;                           // 1 = physics, 0 = as animated (hands on them)
             public Vector3 Resting;                       // the resting nipple from the root (world, this frame)
             public readonly List<Tether> Tethers = new List<Tether>();
+            // The nipple's own share of a pull (rebuilt body): drawn out along Way, the areola into a cone (m, smoothed).
+            public float PullNipple, PullAreola, Engaged;
+            public Vector3 Way = Vector3.forward;
         }
 
         private static readonly Side[] _sides = { new Side { Name = "L" }, new Side { Name = "R" } };
         private static Transform _chest;
         private static Animator _anim;
+        private static PlayerClassAccessor _pca;
+        internal static readonly Nipples Nipples = new Nipples();
         private static readonly BreastTuning _tuning = new BreastTuning();
         private float _nextSearch, _support;
         private Camera.CameraCallback _preCull;
@@ -62,13 +67,20 @@ namespace BreastPhysics
             if (_preCull != null && Camera.onPreCull != null)
                 Camera.onPreCull = Il2CppSystem.Delegate.Remove(Camera.onPreCull, _preCull)?.Cast<Camera.CameraCallback>();
             foreach (var s in _sides) GiveBack(s);
+            try { Nipples.TakeOff(); }
+            catch (Exception e) { Fail("taking the rebuilt body off", e); }
         }
 
         private void Update()
         {
             try
             {
-                if (_anim != null && _sides[0].Bone != null && _sides[1].Bone != null) return;
+                if (_anim != null && _sides[0].Bone != null && _sides[1].Bone != null)
+                {
+                    try { Nipples.Keep(_pca, new[] { _sides[0].Bone, _sides[1].Bone }, new[] { _sides[0].Nipple, _sides[1].Nipple }); }
+                    catch (Exception e) { Fail("rebuilding her nipples", e); }
+                    return;
+                }
                 if (Time.time < _nextSearch) return;
                 _nextSearch = Time.time + 1f;
                 Find();
@@ -102,6 +114,8 @@ namespace BreastPhysics
             }
             _anim = anim;
             _chest = chest;
+            _pca = pca;
+            Nipples.Forget();
             Plugin.Logger.LogInfo("[SFM-ACCEPT] breasts: found");
         }
 
@@ -114,15 +128,22 @@ namespace BreastPhysics
         [HideFromIl2Cpp]
         private void Tick()
         {
-            bool on = Plugin.Enabled.Value && _anim != null && _chest != null && _sides[0].Bone != null && _sides[1].Bone != null && _sides[0].Bone.gameObject.activeInHierarchy;
+            bool found = _anim != null && _chest != null && _sides[0].Bone != null && _sides[1].Bone != null && _sides[0].Bone.gameObject.activeInHierarchy;
+            bool on = Plugin.Enabled.Value && found;
             Working = on;
+            float dt = Time.deltaTime;
+            if (found) Nipples.Shape(_pca, dt);
             if (!on)
             {
                 foreach (var s in _sides) GiveBack(s);
                 Status = "off";
+                if (found)
+                {
+                    for (int i = 0; i < 2; i++) Nipples.Rest(i);
+                    Nipples.Measure(new[] { 1f, 1f });
+                }
                 return;
             }
-            float dt = Time.deltaTime;
             Quaternion chest = _chest.rotation;
             // Gravity less what the resting shape has (she is modelled upright: down is towards the hips along the chest).
             Vector3 gravity = (Vector3.down - (chest * Vector3.down)) * 9.81f;
@@ -144,14 +165,49 @@ namespace BreastPhysics
                 Take(s);
                 Transform parent = s.Bone.parent;
                 root[i] = parent.TransformPoint(s.BasePosition);
-                rest[i] = root[i] + parent.rotation * s.BaseRotation * Vector3.Scale(Vector3.Scale(parent.lossyScale, s.BaseScale), s.Nipple.localPosition);
+                rest[i] = root[i] + parent.rotation * s.BaseRotation * Vector3.Scale(Vector3.Scale(parent.lossyScale, s.BaseScale), Nipples.AnchorRest(i, s.Nipple));
                 s.Resting = rest[i] - root[i];
                 Tethers(i, chest);
                 s.Sim.Update(dt, N(root[i]), N(rest[i]), N(gravity), _tuning, s.Tethers);
             }
             NVector3 across = NVector3.Normalize(N(rest[1] - rest[0]));
             BreastSim.Apart(_sides[0].Sim, _sides[1].Sim, across, Plugin.Apart.Value);
-            for (int i = 0; i < 2; i++) Write(_sides[i], root[i], rest[i], dt);
+            for (int i = 0; i < 2; i++)
+            {
+                LocalPull(_sides[i], i, rest[i], dt);
+                Write(_sides[i], i, root[i], rest[i], dt);
+            }
+            Nipples.Measure(new[] { _sides[0].Shape.Across, _sides[1].Shape.Across });
+        }
+
+        /// <summary>The share of a taut tether's pull that the nipple and areola take themselves (with the rebuilt body): along the
+        /// tightest tether, by how far the nipple is drawn that way, eased in as it gets taut, smoothed.</summary>
+        [HideFromIl2Cpp]
+        private static void LocalPull(Side s, int side, Vector3 rest, float dt)
+        {
+            float nipple = 0f, areola = 0f, engaged = 0f;
+            Vector3 way = s.Way;
+            if (Nipples.Ready && Plugin.LocalPull.Value && s.Tethers.Count > 0)
+            {
+                Vector3 drawn = U(s.Sim.Displacement), tip = rest + drawn;
+                float tightest = float.MinValue;
+                foreach (var t in s.Tethers)
+                {
+                    Vector3 d = U(t.Point - t.Offset) - tip;
+                    float dist = d.magnitude;
+                    if (dist < 1e-4f) continue;
+                    float slack = dist - t.Length;
+                    if (slack > tightest) { tightest = slack; way = d / dist; }
+                }
+                engaged = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.006f, -0.0005f, tightest));
+                float pulled = Mathf.Max(0f, Vector3.Dot(drawn, way)) * engaged;
+                (nipple, areola) = NipplePull.Split(pulled, Nipples.NippleMost(side), Nipples.AreolaMost(side), Plugin.NippleGive.Value);
+            }
+            float k = 1f - Mathf.Exp(-dt / 0.06f);
+            s.PullNipple += (nipple - s.PullNipple) * k;
+            s.PullAreola += (areola - s.PullAreola) * k;
+            s.Engaged += (engaged - s.Engaged) * k;
+            s.Way = Vector3.Slerp(s.Way, way, k).normalized;
         }
 
         /// <summary>The game's DynamicBone off, and the bone as the game (its animation) has it now: what is not as written last was
@@ -206,7 +262,7 @@ namespace BreastPhysics
         }
 
         [HideFromIl2Cpp]
-        private static void Write(Side s, Vector3 root, Vector3 rest, float dt)
+        private static void Write(Side s, int side, Vector3 root, Vector3 rest, float dt)
         {
             // Hands on them (the game's own weight goes to 0): as animated, faded.
             float want = Mathf.Clamp01(s.Game.m_Weight);
@@ -215,8 +271,12 @@ namespace BreastPhysics
             Quaternion baseWorld = parent.rotation * s.BaseRotation;
             Vector3 nipple = rest - root;
             float length = nipple.magnitude;
-            Vector3 x = U(s.Sim.Displacement) * Mathf.SmoothStep(0f, 1f, s.Blend);
-            s.Shape = Deform.Solve(N(nipple), N(baseWorld * Vector3.up), N(x), Plugin.Slide.Value, 0.14f * length, Plugin.Volume.Value);
+            float blend = Mathf.SmoothStep(0f, 1f, s.Blend);
+            Vector3 x = U(s.Sim.Displacement) * blend;
+            // What the nipple and the areola take themselves, the breast does not.
+            float own = (s.PullNipple + s.PullAreola) * blend;
+            Vector3 breastX = x - s.Way * own;
+            s.Shape = Deform.Solve(N(nipple), N(baseWorld * Vector3.up), N(breastX), Plugin.Slide.Value, 0.14f * length, Plugin.Volume.Value);
             s.Bone.rotation = U(s.Shape.Turn) * baseWorld;
             s.Bone.position = root + U(s.Shape.Shift);
             s.Bone.localScale = Vector3.Scale(s.BaseScale, new Vector3(s.Shape.Across, s.Shape.Along, s.Shape.Across));
@@ -224,6 +284,10 @@ namespace BreastPhysics
             s.WrittenPosition = s.Bone.localPosition;
             s.WrittenScale = s.Bone.localScale;
             s.Written = true;
+            float most = Nipples.NippleMost(side) + Nipples.AreolaMost(side);
+            float turn = s.Engaged * Mathf.Clamp01(most > 0f ? 2f * own / most : 0f);
+            Nipples.Pose(side, s.PullAreola * blend, s.PullNipple * blend, s.Way, turn,
+                         NipplePull.Thinner(s.PullNipple * blend, Nipples.NippleLength(side)), rest + x);
         }
 
         // --- for other mods --------------------------------------------------------------------------------------------------------
@@ -270,6 +334,7 @@ namespace BreastPhysics
                     sb.Append(s.Name).Append(": ").Append(Cm(s.Sim.Displacement.Length())).Append(" cm off, speed ").Append(Cm(s.Sim.Velocity.Length())).Append(" cm/s, drawn x")
                       .Append(s.Shape.Along.ToString("0.00", CultureInfo.InvariantCulture)).Append(", blend ").Append(s.Blend.ToString("0.00", CultureInfo.InvariantCulture))
                       .Append(", tied ").Append(s.Tethers.Count).Append(s.Tethers.Count > 0 ? " missing " + Cm(Math.Max(0f, s.Sim.Missing)) + " cm" : "")
+                      .Append(", own ").Append(Cm(s.PullNipple)).Append(" + ").Append(Cm(s.PullAreola)).Append(" cm")
                       .Append(", from the nipple's place ").Append(Cm(Vector3.Distance(s.Nipple.position, s.Bone.parent.TransformPoint(s.BasePosition)))).Append(" cm; ");
                 }
                 Status = sb.Append("support ").Append(_support.ToString("0.00", CultureInfo.InvariantCulture)).ToString();

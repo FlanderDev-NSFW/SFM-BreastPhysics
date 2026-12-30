@@ -4,7 +4,7 @@
   <PropertyGroup>
     <AssemblyName>BreastPhysics</AssemblyName>
     <RootNamespace>BreastPhysics</RootNamespace>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Description>BreastPhysics - softer, heavier breasts, and an API for mods that tie something to them (SecretFlasherManaka, BepInEx IL2CPP)</Description>
   </PropertyGroup>
 

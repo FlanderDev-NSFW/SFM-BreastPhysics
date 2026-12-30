@@ -182,8 +182,133 @@ namespace BreastPhysics.Tests
             Check(same.Shift == Vector3.Zero && Math.Abs(same.Along - 1f) < 1e-4f && Math.Abs(same.Turn.W) > 0.99999f, "shape: at rest as it was");
             Check(Vector3.Distance(Vector3.Transform(Vector3.UnitX, Deform.FromTo(Vector3.UnitX, -Vector3.UnitX)), -Vector3.UnitX) < 1e-4f, "shape: turned right round");
 
+            NippleTests();
+
             Console.WriteLine(_passed + " passed, " + _failed + " failed");
             return _failed == 0 ? 0 : 1;
+        }
+
+        // --- the nipple: weights, refining, measuring, pulling, painting ---------------------------------------------------------------
+
+        /// <summary>A dome (half a sphere of radius 4 cm) with a nipple bump, as a grid of triangles in the xy plane, z up; UVs from x, y.</summary>
+        private static MeshData Dome(int n, float bump)
+        {
+            var m = new MeshData();
+            var tris = new List<int>();
+            for (int j = 0; j <= n; j++)
+                for (int i = 0; i <= n; i++)
+                {
+                    float x = (i / (float)n - 0.5f) * 0.06f, y = (j / (float)n - 0.5f) * 0.06f;
+                    float r2 = x * x + y * y, z = (float)Math.Sqrt(Math.Max(0, 0.04f * 0.04f - r2)) + bump * (float)Math.Exp(-r2 / (0.004f * 0.004f));
+                    m.Positions.Add(new Vector3(x, y, z));
+                    m.Normals.Add(Vector3.Normalize(new Vector3(x, y, Math.Max(0.01f, z))));
+                    m.Uv.Add(new Vector2(i / (float)n, j / (float)n));
+                    m.Skin.Add(Skin4.From(new[] { (0, 0.9f), (1, 0.1f) }));
+                }
+            for (int j = 0; j < n; j++)
+                for (int i = 0; i < n; i++)
+                {
+                    int a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1;
+                    tris.AddRange(new[] { a, b, d, a, d, c });
+                }
+            m.Submeshes.Add(tris);
+            var shape = new BlendShape { Name = "up" };
+            var f = new ShapeFrame { Weight = 100f };
+            for (int v = 0; v < m.Count; v++) { f.Delta.Add(new Vector3(0, 0, 0.001f)); f.NormalDelta.Add(Vector3.Zero); }
+            shape.Frames.Add(f);
+            m.Shapes.Add(shape);
+            return m;
+        }
+
+        private static void NippleTests()
+        {
+            // Bone weights from moves: a chain root - a - b; a vertex 0.2 root, 0.5 a, 0.3 b moves 1 with root, 0.8 with a, 0.3 with b.
+            var moved = new[] { new[] { 1f, 1f }, new[] { 0.8f, 0f }, new[] { 0.3f, 0f } };
+            var w = BoneWeights.FromMoves(moved, new[] { -1, 0, 1 }, 2, out float worst);
+            Check(Math.Abs(w[0].Of(0) - 0.2f) < 1e-5f && Math.Abs(w[0].Of(1) - 0.5f) < 1e-5f && Math.Abs(w[0].Of(2) - 0.3f) < 1e-5f && Math.Abs(w[1].Of(0) - 1f) < 1e-6f && worst < 1e-5f,
+                  "weights: a bone's own share is its move less its children's");
+            var five = Skin4.From(new[] { (1, 0.1f), (2, 0.3f), (3, 0.05f), (4, 0.25f), (5, 0.3f) });
+            Check(five.Of(3) == 0f && Math.Abs(five.W0 + five.W1 + five.W2 + five.W3 - 1f) < 1e-6f && five.W0 >= five.W1, "weights: four largest kept, sum 1");
+            var split = Skin4.From(new[] { (0, 0.9f), (1, 0.1f) }).Split(0, new[] { (7, 0.5f), (8, 0.25f) });
+            Check(Math.Abs(split.Of(0) - 0.225f) < 1e-5f && Math.Abs(split.Of(7) - 0.45f) < 1e-5f && Math.Abs(split.Of(8) - 0.225f) < 1e-5f && Math.Abs(split.Of(1) - 0.1f) < 1e-5f,
+                  "weights: a bone's weight shared out to new bones");
+
+            // Refining: no edge with a point in its middle that only one side has; curved points lie on the sphere.
+            var dome = Dome(12, 0f);
+            int before = dome.Submeshes[0].Count / 3, added = Refine.Split(dome, (ia, ib, ic) =>
+            {
+                Vector3 a = dome.Positions[ia], b = dome.Positions[ib], c = dome.Positions[ic];
+                return (a + b + c).Length() / 3f < 0.05f && Math.Abs((a.X + b.X + c.X) / 3f) < 0.01f && Math.Abs((a.Y + b.Y + c.Y) / 3f) < 0.01f;
+            });
+            var edges = new Dictionary<(int, int), int>();
+            var t = dome.Submeshes[0];
+            for (int i = 0; i < t.Count; i += 3)
+                for (int k = 0; k < 3; k++)
+                {
+                    int a = t[i + k], b = t[i + (k + 1) % 3];
+                    var key = a < b ? (a, b) : (b, a);
+                    edges[key] = edges.TryGetValue(key, out int c0) ? c0 + 1 : 1;
+                }
+            int open = 0;
+            foreach (var kv in edges) if (kv.Value == 1) open++;
+            Check(added > 0 && t.Count / 3 > before && open == 4 * 12, "refine: " + added + " points, " + (t.Count / 3 - before) + " more triangles, no cracks (" + open + " open edges = the border)");
+            float off = 0f;
+            for (int v = 13 * 13; v < dome.Count; v++) off = Math.Max(off, Math.Abs(dome.Positions[v].Length() - 0.04f));
+            Check(off < 0.0002f, "refine: new points on the curved surface (" + (off * 1000).ToString("0.000", CultureInfo.InvariantCulture) + " mm off)");
+            bool shapeOk = true;
+            for (int v = 13 * 13; v < dome.Count; v++) shapeOk &= Vector3.Distance(dome.Shapes[0].Frames[0].Delta[v], new Vector3(0, 0, 0.001f)) < 0.0002f && dome.Skin[v].Of(0) > 0.89f;
+            Check(shapeOk && dome.Uv.Count == dome.Count && dome.Skin.Count == dome.Count, "refine: blend shapes, UVs and weights for the new points");
+
+            // Measuring the nipple: tip, axis, rings.
+            var bumpy = Dome(40, 0.004f);
+            var frame = NippleFrame.Find(bumpy.Positions, bumpy.Normals, new Vector3(0.001f, 0, 0.042f), new Vector3(0.1f, 0, 1f), 1f, 0.02f);
+            Check(frame != null && frame.Tip.Z > 0.043f && Vector3.Dot(frame.Axis, Vector3.UnitZ) > 0.99f, "nipple: tip and axis found");
+            frame.NippleRadius = 0.004f; frame.AreolaRadius = 0.012f;
+            float atTip = frame.AreolaShare(frame.Tip, 2.2f), far = frame.AreolaShare(new Vector3(0.035f, 0, 0.02f), 2.2f), back = frame.AreolaShare(new Vector3(0, 0, -0.04f), 2.2f);
+            Check(atTip == 1f && far == 0f && back == 0f && frame.NippleShare(frame.Tip) == 1f && frame.NippleShare(new Vector3(0.012f, 0, 0.038f)) == 0f,
+                  "nipple: the pull moves the nipple fully, nothing far off or behind");
+            var heights = frame.Rings(bumpy.Positions, i => frame.Along(bumpy.Positions[i]), 0.001f, 20, 0.03f);
+            float r50 = NippleFrame.HalfWay(heights, 0.001f, 3, out float centre, out float farH);
+            Check(r50 > 0.002f && r50 < 0.008f && centre > farH, "nipple: the bump's radius from the rings (" + S(r50 * 1000) + " mm)");
+            var pts = new List<Vector3>();
+            var rnd = new Random(3);
+            for (int i = 0; i < 200; i++) pts.Add(Vector3.Normalize(new Vector3((float)rnd.NextDouble() - 0.5f, (float)rnd.NextDouble() - 0.5f, (float)rnd.NextDouble())) * 0.05f + new Vector3(0.1f, 1.2f, 0.3f));
+            Check(NippleFrame.FitSphere(pts, out Vector3 sc, out float sr) && Vector3.Distance(sc, new Vector3(0.1f, 1.2f, 0.3f)) < 1e-4f && Math.Abs(sr - 0.05f) < 1e-4f, "nipple: sphere fitted to the skin");
+
+            // Pulling: the nipple and areola take a share, never more than their most; the rest is the breast's.
+            var small = NipplePull.Split(0.005f, 0.006f, 0.009f, 0.5f);
+            var big = NipplePull.Split(0.2f, 0.006f, 0.009f, 0.5f);
+            Check(small.nipple > 0f && small.areola > 0f && small.nipple + small.areola < 0.005f * 0.55f, "pull: a small pull partly taken by nipple and areola (" + S((small.nipple + small.areola) * 1000) + " of 5 mm)");
+            Check(big.nipple <= 0.006f && big.areola <= 0.009f && big.nipple + big.areola > 0.012f, "pull: a hard pull draws them to about their most (" + S(big.nipple * 1000) + " + " + S(big.areola * 1000) + " mm)");
+            Check(NipplePull.Split(0f, 0.006f, 0.009f, 0.5f) == (0f, 0f) && NipplePull.Split(-0.01f, 0.006f, 0.009f, 0.5f) == (0f, 0f), "pull: no pull, nothing drawn");
+            Check(NipplePull.Thinner(0f, 0.005f) == 1f && NipplePull.Thinner(0.005f, 0.005f) < 0.75f, "pull: a drawn-out nipple thinner");
+
+            // Painting: the areola measured from rings of colour; the new one has a sharp edge; far off the texture stays.
+            var rings = new Vector3[60];
+            Vector3 skin = new Vector3(0.9f, 0.75f, 0.68f), pink = new Vector3(0.85f, 0.55f, 0.55f);
+            for (int k = 0; k < rings.Length; k++)
+            {
+                float r = (k + 0.5f) * 0.0005f;
+                float share = 1f - NippleFrame.Smooth((r - 0.009f) / 0.008f);   // blurry: from 9 to 17 mm
+                rings[k] = Vector3.Lerp(skin, pink, share);
+            }
+            var paint = new AreolaPaint(5) { Edge = 0.0012f };
+            Check(paint.Measure(rings, 0.0005f, 6, 0.004f) && Math.Abs(paint.AreolaRadius - 0.013f) < 0.001f, "paint: areola radius from the colours (" + S(paint.AreolaRadius * 1000) + " mm)");
+            float inner = paint.Wanted(paint.AreolaRadius * 0.9f, 0f), outer = paint.Wanted(paint.AreolaRadius * 1.1f, 0f);
+            Check(inner > 0.95f && outer < 0.05f, "paint: a defined edge (" + S(inner) + " inside, " + S(outer) + " outside)");
+            Vector3 farColor = new Vector3(0.3f, 0.2f, 0.1f);
+            Check(paint.Color(paint.AreolaRadius * 2f, 0f, farColor, farColor) == farColor, "paint: the texture unchanged beyond the areola");
+            Vector3 mid = paint.Color(0.011f, 1f, Vector3.Lerp(skin, pink, paint.Painted(0.011f)), Vector3.Lerp(skin, pink, paint.Painted(0.011f)));
+            Check(Vector3.Distance(mid, pink) < 0.08f, "paint: inside the edge areola colour (" + S(Vector3.Distance(mid, pink)) + ")");
+            paint.PlaceBumps(10);
+            float hMax = 0f;
+            for (int i = 0; i < 2000; i++) hMax = Math.Max(hMax, paint.Height(paint.AreolaRadius * (0.5f + 0.4f * i / 2000f), i * 0.0314f));
+            Check(hMax > 0.0001f && hMax < 0.0004f && paint.Height(0.05f, 0f) == 0f, "paint: bumps of the glands, nothing far off");
+            int covered = 0;
+            var seen = new HashSet<(int, int)>();
+            Raster.Triangle(new Vector2(0, 0), new Vector2(10, 0), new Vector2(0, 10), 16, 16, (x, y, a, b, c) => { covered++; seen.Add((x, y)); });
+            Raster.Triangle(new Vector2(10, 0), new Vector2(10, 10), new Vector2(0, 10), 16, 16, (x, y, a, b, c) => seen.Add((x, y)));
+            Check(covered >= 50 && covered <= 60 && seen.Count == 100, "raster: two triangles cover the square without a gap (" + seen.Count + " texels)");
         }
     }
 }
